@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Logs</title>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+
+<style>
+body {
+    margin:0;
+    background:#0f172a;
+    color:white;
+    font-family:sans-serif;
+}
+
+.nav {
+    background:#020617;
+    padding:20px;
+    font-size:20px;
+}
+.nav a {
+    color:white;
+    margin-right:25px;
+    text-decoration:none;
+}
+
+.container {
+    padding:30px;
+}
+
+.log-box {
+    background:#1e293b;
+    padding:20px;
+    border-radius:10px;
+    height:400px;
+    overflow-y:auto;
+}
+
+.log-entry {
+    background:#0f172a;
+    padding:10px;
+    margin-bottom:8px;
+    border-radius:6px;
+    font-family:monospace;
+}
+
+.time {
+    color:lightblue;
+    font-size:12px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="nav">
+<a href="/">Dashboard</a>
+<a href="/map">Map</a>
+<a href="/analytics">Analytics</a>
+<a href="/logs">Logs</a>
+</div>
+
+<div class="container">
+
+<h2> Live Kafka Logs</h2>
+
+<div id="logs" class="log-box"></div>
+
+</div>
+
+<script>
+var socket = io("http://127.0.0.1:5000");
+
+socket.on("update", function(data){
+
+    let logs = data.logs || [];
+
+    let box = document.getElementById("logs");
+    box.innerHTML = "";
+
+    logs.slice().reverse().forEach(log => {
+        let div = document.createElement("div");
+        div.className = "log-entry";
+
+        div.innerHTML = `
+            <div class="time">[${log.time}]</div>
+            ${log.message}
+        `;
+
+        box.appendChild(div);
+    });
+});
+</script>
+
+</body>
+</html>

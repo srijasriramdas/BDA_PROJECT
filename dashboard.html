@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Dashboard</title>
+
+<!-- ✅ Correct Socket.IO -->
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+
+<!-- ✅ Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+    background:#0f172a;
+    color:white;
+    font-family:sans-serif;
+    margin:0;
+}
+
+/* NAV */
+.nav {
+    background:#020617;
+    padding:20px;
+    font-size:20px;
+    display:flex;
+    justify-content:space-between;
+}
+.nav a {
+    color:white;
+    margin-right:25px;
+    text-decoration:none;
+}
+
+/* KAFKA BADGE */
+.kafka-badge {
+    background:red;
+    padding:8px 14px;
+    border-radius:20px;
+    font-weight:bold;
+    box-shadow:0 0 12px red;
+    animation: pulse 1.5s infinite;
+}
+@keyframes pulse {
+    0% { box-shadow:0 0 5px red; }
+    50% { box-shadow:0 0 20px red; }
+    100% { box-shadow:0 0 5px red; }
+}
+
+/* LAYOUT */
+.container {
+    display:flex;
+    gap:30px;
+    padding:30px;
+}
+
+/* CARDS */
+.card-large {
+    flex:2;
+    background:#1e293b;
+    padding:30px;
+    border-radius:12px;
+}
+
+.card-small {
+    flex:1;
+    background:#1e293b;
+    padding:30px;
+    border-radius:12px;
+}
+
+/* WAVE SECTION */
+.wave-section {
+    padding:30px;
+}
+
+.wave-card {
+    width:100%;
+    background:#1e293b;
+    padding:20px;
+    border-radius:12px;
+}
+
+.wave-container {
+    width:100%;
+    height:180px;
+}
+
+.big { font-size:28px; }
+.alert { color:red; font-size:26px; }
+</style>
+</head>
+
+<body>
+
+<div class="nav">
+<div>
+<a href="/">Dashboard</a>
+<a href="/map">Map</a>
+<a href="/analytics">Analytics</a>
+<a href="/logs">Logs</a>
+</div>
+<div class="kafka-badge">KAFKA LIVE</div>
+</div>
+
+<!-- TOP -->
+<div class="container">
+
+<div class="card-large">
+<h2> Demand vs Supply</h2>
+<canvas id="chart" style="height:300px;"></canvas>
+</div>
+
+<div class="card-small">
+<h2> System Status</h2>
+<div id="status" class="big">Normal</div>
+<p>Total Requests: <span id="req">0</span></p>
+<p>Total Drivers: <span id="drv">0</span></p>
+</div>
+
+</div>
+
+<!-- WAVE -->
+<div class="wave-section">
+<div class="wave-card">
+<h3>📡 Live Data Stream</h3>
+<div class="wave-container">
+<canvas id="waveChart"></canvas>
+</div>
+</div>
+</div>
+
+<script>
+var socket = io();
+socket.on("connect", () => {
+    console.log("✅ Connected to server");
+});
+
+/* MAIN CHART */
+let chart = new Chart(document.getElementById("chart"), {
+    type:"bar",
+    data:{
+        labels:[],
+        datasets:[
+            {label:"Requests", data:[], backgroundColor:"#ff4d4d"},
+            {label:"Drivers", data:[], backgroundColor:"#22c55e"}
+        ]
+    }
+});
+
+/* WAVE CHART */
+let waveLabels = [];
+let waveData = [];
+let phase = 0;
+
+let waveChart = new Chart(document.getElementById("waveChart"), {
+    type:"line",
+    data:{
+        labels:waveLabels,
+        datasets:[{
+            data:waveData,
+            borderColor:"cyan",
+            backgroundColor:"rgba(0,255,255,0.2)",
+            fill:true,
+            tension:0.4,
+            pointRadius:0
+        }]
+    },
+    options:{
+        responsive:true,
+        maintainAspectRatio:false,
+        animation:false,
+        plugins:{ legend:{ display:false }},
+        scales:{
+            x:{ display:false },
+            y:{ display:false }
+        }
+    }
+});
+
+/* WAVE LOOP */
+setInterval(() => {
+    phase += 0.3;
+
+    let value =
+        Math.sin(phase)*10 +
+        Math.sin(phase*0.5)*5 +
+        Math.random()*4 + 15;
+
+    waveLabels.push("");
+    waveData.push(value);
+
+    if(waveLabels.length > 100){
+        waveLabels.shift();
+        waveData.shift();
+    }
+
+    waveChart.update();
+},120);
+
+/* 🔥 SINGLE UPDATE HANDLER (FIXED) */
+socket.on("update", function(data){
+    console.log("🔥 DATA RECEIVED:", data);
+
+    if(!data || !data.counts) return;
+
+    let counts = data.counts;
+    let areaMap = {};
+    let reqTotal = 0, drvTotal = 0;
+
+    for(let key in counts){
+        let parts = key.split("-");
+        if(parts.length < 2) continue;
+
+        let area = parts[0];
+        let type = parts[1];
+
+        if(!areaMap[area]) areaMap[area] = {r:0,d:0};
+
+        if(type === "RIDE_REQUEST"){
+            areaMap[area].r = counts[key];
+            reqTotal += counts[key];
+        } else {
+            areaMap[area].d = counts[key];
+            drvTotal += counts[key];
+        }
+    }
+
+    document.getElementById("req").innerText = reqTotal;
+    document.getElementById("drv").innerText = drvTotal;
+
+    let status = document.getElementById("status");
+    if(reqTotal > drvTotal){
+        status.innerText = "🔥 Surge Active";
+        status.className = "alert";
+    } else {
+        status.innerText = "Normal";
+        status.className = "big";
+    }
+
+    let labels = [], reqData = [], drvData = [];
+
+    for(let area in areaMap){
+        labels.push(area);
+        reqData.push(areaMap[area].r);
+        drvData.push(areaMap[area].d);
+    }
+
+    chart.data.labels = labels;
+    chart.data.datasets[0].data = reqData;
+    chart.data.datasets[1].data = drvData;
+
+    chart.update();
+});
+</script>
+
+</body>
+</html>

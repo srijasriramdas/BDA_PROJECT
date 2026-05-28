@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Insights</title>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+
+<style>
+body { background:#0f172a; color:white; font-family:sans-serif; margin:0; padding:30px; }
+.nav { background:#020617; padding:20px; font-size:20px; }
+.nav a { color:white; margin-right:25px; text-decoration:none; }
+
+.card { background:#1e293b; padding:25px; margin-bottom:20px; border-radius:10px; }
+.big { font-size:26px; }
+</style>
+</head>
+
+<body>
+
+<div class="nav">
+<a href="/">Dashboard</a>
+<a href="/map">Map</a>
+<a href="/insights">Insights</a>
+<a href="/logs">Logs</a>
+</div>
+
+<h2>📈 System Insights</h2>
+
+<div class="card">
+<h3>🔥 Peak Demand Area</h3>
+<div id="peak" class="big">-</div>
+</div>
+
+<div class="card">
+<h3>📊 Demand Trend</h3>
+<div id="trend">Stable</div>
+</div>
+
+<div class="card">
+<h3>⚡ System Load</h3>
+<div id="load">Low</div>
+</div>
+
+<script>
+var socket = io("http://127.0.0.1:5000");
+
+socket.on("update", function(data){
+
+    let counts=data.counts;
+    let areaMap={};
+
+    for(let key in counts){
+        let [area,type]=key.split("-");
+        if(!areaMap[area]) areaMap[area]=0;
+
+        if(type==="RIDE_REQUEST") areaMap[area]+=counts[key];
+    }
+
+    let peak="-", max=0;
+
+    for(let area in areaMap){
+        if(areaMap[area]>max){
+            max=areaMap[area];
+            peak=area;
+        }
+    }
+
+    document.getElementById("peak").innerText=peak;
+
+    if(max>5){
+        document.getElementById("trend").innerText="High Demand Increasing";
+        document.getElementById("load").innerText="High";
+    } else {
+        document.getElementById("trend").innerText="Stable";
+        document.getElementById("load").innerText="Normal";
+    }
+});
+</script>
+
+</body>
+</html>

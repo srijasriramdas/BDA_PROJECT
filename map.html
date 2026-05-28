@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Map</title>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+
+<style>
+body {
+    margin:0;
+    background:#0f172a;
+    color:white;
+    font-family:sans-serif;
+}
+
+.nav {
+    background:#020617;
+    padding:20px;
+    font-size:20px;
+}
+.nav a {
+    color:white;
+    margin-right:25px;
+    text-decoration:none;
+}
+
+.container {
+    display:flex;
+    justify-content:center;
+    gap:30px;
+    margin-top:30px;
+}
+
+.map-container {
+    position:relative;
+    width:800px;
+    height:500px;
+    border-radius:12px;
+    overflow:hidden;
+    background-image: url("/static/hyd_map.png");
+    background-size: cover;
+    background-position: center;
+}
+
+.dot {
+    position:absolute;
+    width:18px;
+    height:18px;
+    border-radius:50%;
+    border:2px solid white;
+}
+
+.high {
+    background:red;
+    box-shadow:0 0 12px red;
+}
+
+.low {
+    background:lime;
+}
+
+.label {
+    position:absolute;
+    font-size:12px;
+    font-weight:bold;
+    color:white;
+    background:rgba(0,0,0,0.7);
+    padding:2px 6px;
+    border-radius:5px;
+}
+
+.panel {
+    width:300px;
+    background:#1e293b;
+    padding:20px;
+    border-radius:12px;
+}
+
+.area-box {
+    background:#0f172a;
+    padding:10px;
+    margin-bottom:10px;
+    border-radius:8px;
+}
+
+.title {
+    text-align:center;
+    margin-top:20px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="nav">
+<a href="/">Dashboard</a>
+<a href="/map">Map</a>
+<a href="/analytics">Analytics</a>
+<a href="/logs">Logs</a>
+</div>
+
+<h2 class="title"> Hyderabad Live Demand Map</h2>
+
+<div class="container">
+
+<div class="map-container" id="map"></div>
+
+<div class="panel">
+<h3> Area Stats</h3>
+<div id="areaList"></div>
+</div>
+
+</div>
+
+<script>
+var socket = io({
+    transports: ["websocket"],   // 🔥 avoids polling issues
+});
+
+socket.on("update", function(data){
+
+    let counts = data.counts;
+    let locations = data.locations;
+
+    let map = document.getElementById("map");
+    let panel = document.getElementById("areaList");
+
+    map.innerHTML = "";
+    panel.innerHTML = "";
+
+    let areaMap = {};
+
+    for (let key in counts){
+        let [area, type] = key.split("-");
+        if (!areaMap[area]) areaMap[area] = {r:0,d:0};
+
+        if (type === "RIDE_REQUEST") areaMap[area].r = counts[key];
+        else areaMap[area].d = counts[key];
+    }
+
+    for (let area in locations){
+
+        let loc = locations[area];
+        let stats = areaMap[area] || {r:0,d:0};
+
+        // DOT
+        let dot = document.createElement("div");
+        dot.className = "dot " + (stats.r > stats.d ? "high" : "low");
+
+        dot.style.left = loc.x + "px";
+        dot.style.top = loc.y + "px";
+
+        map.appendChild(dot);
+
+        // LABEL
+        let label = document.createElement("div");
+        label.className = "label";
+        label.innerText = `${area} (${stats.r})`;
+
+        label.style.left = (loc.x + 20) + "px";
+        label.style.top = (loc.y - 10) + "px";
+
+        map.appendChild(label);
+
+        // PANEL
+        let box = document.createElement("div");
+        box.className = "area-box";
+
+        box.innerHTML = `
+            <b>${area}</b><br>
+            Requests: ${stats.r}<br>
+            Drivers: ${stats.d}
+        `;
+
+        panel.appendChild(box);
+    }
+});
+</script>
+
+</body>
+</html>

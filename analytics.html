@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html>
+<head>
+<title>Analytics</title>
+<script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<style>
+body {
+    margin:0;
+    background: linear-gradient(135deg, #0f172a, #020617);
+    color:white;
+    font-family:'Segoe UI', sans-serif;
+}
+
+.nav {
+    background:#020617;
+    padding:15px;
+    font-size:18px;
+}
+.nav a {
+    color:white;
+    margin-right:20px;
+    text-decoration:none;
+}
+
+.container {
+    padding:20px;
+}
+
+/* CARDS */
+.card {
+    background:#1e293b;
+    padding:20px;
+    border-radius:12px;
+    margin-bottom:15px;
+    box-shadow:0 0 15px rgba(0,0,0,0.4);
+}
+
+/* 🔥 SMALLER GRAPH */
+.chart-box {
+    height:250px;
+}
+
+/* BUTTONS */
+button {
+    padding:10px 18px;
+    margin:8px;
+    border:none;
+    border-radius:8px;
+    cursor:pointer;
+    font-size:14px;
+}
+
+.red { background:#ff4d4d; color:white; }
+.green { background:#22c55e; color:white; }
+
+/* 🔥 SURGE GLOW */
+.glow {
+    box-shadow:0 0 25px red;
+}
+</style>
+</head>
+
+<body>
+
+<div class="nav">
+<a href="/">Dashboard</a>
+<a href="/map">Map</a>
+<a href="/analytics">Analytics</a>
+<a href="/logs">Logs</a>
+</div>
+
+<div class="container">
+
+<div class="card">
+<h2> Demand vs Supply</h2>
+<div class="chart-box">
+<canvas id="chart"></canvas>
+</div>
+</div>
+
+<div class="card">
+<h2> Controls</h2>
+<button class="red" id="surgeBtn" onclick="simulateSurge()">Simulate Surge</button>
+<button class="green" onclick="resetChart()">Reset</button>
+</div>
+
+<div class="card">
+<h2> Metrics</h2>
+<p>Peak Area: <span id="peak">-</span></p>
+<p>Total Events: <span id="total">0</span></p>
+</div>
+
+</div>
+
+<script>
+var socket = io();
+
+let labels = [];
+let reqData = [];
+let drvData = [];
+let surgeMode = false;
+
+// 🎨 GRAPH SETUP
+let ctx = document.getElementById("chart").getContext("2d");
+
+let gradientRed = ctx.createLinearGradient(0,0,0,250);
+gradientRed.addColorStop(0,"rgba(255,0,0,0.6)");
+gradientRed.addColorStop(1,"rgba(255,0,0,0)");
+
+let gradientGreen = ctx.createLinearGradient(0,0,0,250);
+gradientGreen.addColorStop(0,"rgba(0,255,0,0.6)");
+gradientGreen.addColorStop(1,"rgba(0,255,0,0)");
+
+let chart = new Chart(ctx, {
+    type:"line",
+    data:{
+        labels:labels,
+        datasets:[
+            {
+                label:"Requests",
+                data:reqData,
+                borderColor:"#ff4d4d",
+                backgroundColor:gradientRed,
+                fill:true,
+                tension:0.4
+            },
+            {
+                label:"Drivers",
+                data:drvData,
+                borderColor:"#22c55e",
+                backgroundColor:gradientGreen,
+                fill:true,
+                tension:0.4
+            }
+        ]
+    },
+    options:{
+        responsive:true,
+        maintainAspectRatio:false,
+        plugins:{
+            legend:{ labels:{ color:"white" } }
+        },
+        scales:{
+            x:{ ticks:{ color:"white" } },
+            y:{ ticks:{ color:"white" } }
+        }
+    }
+});
+
+// 🚀 LIVE DATA
+socket.on("update", function(data){
+
+    let counts = data.counts;
+
+    let totalReq = 0;
+    let totalDrv = 0;
+    let peak = "-", max = 0;
+
+    for(let key in counts){
+        if(key.includes("RIDE_REQUEST")){
+            totalReq += counts[key];
+            if(counts[key] > max){
+                max = counts[key];
+                peak = key.split("-")[0];
+            }
+        } else {
+            totalDrv += counts[key];
+        }
+    }
+
+    // 🔥 STRONG SURGE EFFECT
+    if(surgeMode){
+        totalReq = totalReq * 2 + Math.floor(Math.random()*10);
+    }
+
+    document.getElementById("total").innerText = totalReq + totalDrv;
+    document.getElementById("peak").innerText = peak;
+
+    labels.push(new Date().toLocaleTimeString());
+    reqData.push(totalReq);
+    drvData.push(totalDrv);
+
+    if(labels.length > 10){
+        labels.shift();
+        reqData.shift();
+        drvData.shift();
+    }
+
+    chart.update();
+});
+
+// ⚙️ BUTTONS
+
+function simulateSurge(){
+    surgeMode = true;
+
+    let btn = document.getElementById("surgeBtn");
+    btn.innerText = "🔥 SURGE ON";
+    btn.classList.add("glow");
+}
+
+function resetChart(){
+    surgeMode = false;
+
+    labels.length = 0;
+    reqData.length = 0;
+    drvData.length = 0;
+
+    let btn = document.getElementById("surgeBtn");
+    btn.innerText = "Simulate Surge";
+    btn.classList.remove("glow");
+
+    chart.update();
+}
+</script>
+
+</body>
+</html>
